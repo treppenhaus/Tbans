@@ -163,15 +163,16 @@ public class ApiManager {
                         UUID actualAuthor = authorUuid != null ? authorUuid : CONSOLE_UUID;
 
                         // Execute ban logic
+                        BanEvent event = banManager.banPlayer(uuid, actualAuthor, duration, reason);
+
                         Optional<Player> targetPlayer = server.getPlayer(uuid);
                         if (targetPlayer.isPresent()) {
                             String disconnectMsg = languageManager.getMessage("ban.disconnect_screen")
                                     .replace("{duration}", timeStr)
-                                    .replace("{reason}", reason);
+                                    .replace("{reason}", reason)
+                                    .replace("{ban_code}", event.getCode());
                             targetPlayer.get().disconnect(mm.deserialize(disconnectMsg));
                         }
-
-                        BanEvent event = banManager.banPlayer(uuid, actualAuthor, duration, reason);
                         broadcast("ban", uuid, target, "", actualAuthor, author, timeStr, reason, event.getCode());
 
                         try {
@@ -327,7 +328,7 @@ public class ApiManager {
                 if (target.matches("^((25[0-5]|(2[0-4]|1\\d|[1-9]|)\\d)\\.?\\b){4}$")) {
                     String hash = ipLogManager.hashIp(target, configManager.getSalt());
                     BanEvent event = banManager.banIp(hash, actualAuthor, duration, reason);
-                    kickByIpHash(hash, timeStr, reason);
+                    kickByIpHash(hash, timeStr, reason, event.getCode());
                     broadcast("ban", null, target, " (IP)", actualAuthor, author, timeStr, reason, event.getCode());
                     try {
                         sendResponse(exchange, 200, Map.of("success", true, "message", "IP banned successfully"));
@@ -363,7 +364,7 @@ public class ApiManager {
                         String code = null;
                         for (String hash : hashes) {
                             code = banManager.banIp(hash, actualAuthor, duration, reason).getCode();
-                            kickByIpHash(hash, timeStr, reason);
+                            kickByIpHash(hash, timeStr, reason, code);
                         }
                         broadcast("ban", uuid, target, " (IP)", actualAuthor, author, timeStr, reason, code);
                         try {
@@ -376,14 +377,15 @@ public class ApiManager {
             });
         }
 
-        private void kickByIpHash(String hash, String timeStr, String reason) {
+        private void kickByIpHash(String hash, String timeStr, String reason, String code) {
             for (Player p : server.getAllPlayers()) {
                 String pIp = p.getRemoteAddress().getAddress().getHostAddress();
                 String pHash = ipLogManager.hashIp(pIp, configManager.getSalt());
                 if (pHash.equals(hash)) {
                     String disconnectMsg = languageManager.getMessage("ban.disconnect_screen")
                             .replace("{duration}", timeStr)
-                            .replace("{reason}", reason + " (IP Ban)");
+                            .replace("{reason}", reason + " (IP Ban)")
+                            .replace("{ban_code}", code);
                     p.disconnect(mm.deserialize(disconnectMsg));
                 }
             }
